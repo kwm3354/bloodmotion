@@ -1,6 +1,9 @@
 /* The same world as kjs.c on JavaScriptCore, whose compiler makes heavy page scripts run at browser speed. */
 #define _GNU_SOURCE
 #include <JavaScriptCore/JavaScript.h>
+#ifdef _WIN32
+#include "win.h"
+#else
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -21,13 +24,15 @@
 #else
 #include <malloc.h>
 #endif
+#endif
 #include "swap.h"
 
-#ifndef __APPLE__
+#ifdef __linux__
 /* Pictures come and go with every frame. Kept in the heap they do not cost a trip to the system and fresh pages each time. */
 __attribute__((constructor)) static void keep_memory(void) { mallopt(M_MMAP_THRESHOLD, 32 << 20); mallopt(M_TRIM_THRESHOLD, 512 << 20); mallopt(M_TOP_PAD, 16 << 20); }
 #endif
 
+static struct { _Atomic uint64_t *words; uint64_t n; char path[4200]; } tables[8]; static int n_tables;
 #define MAX_ARGS 12
 #define STACK_BYTES (32u << 20)
 
@@ -49,7 +54,7 @@ static size_t err_len;
 /* The engine asks which stack its thread runs on once. Scripts run on a stack of our own, so that is the answer it needs. */
 #ifdef __APPLE__
 void kjs_stack_is(char *top, size_t n); /* stack.c */
-#else
+#elif defined(__linux__)
 int pthread_getattr_np(pthread_t t, pthread_attr_t *a) {
     static int (*real)(pthread_t, pthread_attr_t *);
     if (!real) real = (int (*)(pthread_t, pthread_attr_t *))dlsym(RTLD_NEXT, "pthread_getattr_np");
@@ -59,6 +64,7 @@ int pthread_getattr_np(pthread_t t, pthread_attr_t *a) {
 }
 #endif
 
+#ifndef _WIN32 /* win.h */
 /* Where this program lies, with every link followed. Gives the length, or 0. */
 uint64_t kjs_program(char *out, size_t n) {
     char at[4200], real[PATH_MAX];
@@ -71,6 +77,8 @@ uint64_t kjs_program(char *out, size_t n) {
     size_t k = strlen(real); if (k > n) return 0;
     memcpy(out, real, k); return k;
 }
+static double clock_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+#endif
 
 static void to_utf8(int i, JSStringRef s) {
     size_t most = JSStringGetMaximumUTF8CStringSize(s);
@@ -93,7 +101,6 @@ static JSStringRef from_utf8(const char *s, size_t n) {
 static void drop(void *p, void *q) { (void)q; free(p); }
 
 static int timed; static double op_time[128]; static long op_count[128];
-static double clock_now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 static JSValueRef host_call(JSContextRef c, JSObjectRef f, JSObjectRef self, size_t argc, const JSValueRef argv[], JSValueRef *bad) {
     (void)f; (void)self;
     /* Objects become words first, through their own `toString`, which may ask something itself. Only then are the arguments written down. */
@@ -179,6 +186,7 @@ static JSValueRef put_samples(JSContextRef c, JSObjectRef f0, JSObjectRef self, 
     return JSValueMakeUndefined(c);
 }
 static void last_samples(void);
+#ifndef _WIN32
 /* The number behind a word in a small file of the system, or the one it begins with. -1 when there is none. */
 static int64_t number_in(const char *dir, const char *name, const char *word) {
     char path[4400], text[16384]; snprintf(path, sizeof path, "%s/%s", dir, name);
@@ -191,6 +199,7 @@ static int64_t number_in(const char *dir, const char *name, const char *word) {
 }
 /* Whether the system counts all memory that a process sets aside, also what it never uses: with vm.overcommit_memory=2 for all processes together, with `ulimit -v` for each. */
 static int counts_all(void) { struct rlimit r; return number_in("/proc/sys/vm", "overcommit_memory", NULL) == 2 || (!getrlimit(RLIMIT_AS, &r) && r.rlim_cur != RLIM_INFINITY); }
+#endif
 /* The last and dearest compiler only for what runs ten times longer than usual. For a film it cost more than it saved: 20 to 30 % of all seeking. A loop over many pixels still gets it.
    JavaScriptCore reads this once, at the first string made, so it is set before anything else runs. */
 __attribute__((constructor)) static void settings(void) {
@@ -202,6 +211,7 @@ __attribute__((constructor)) static void settings(void) {
     if (counts_all()) { setenv("JSC_jitMemoryReservationSize", "268435456", 0); setenv("JSC_structureHeapSizeInKB", "262144", 0); }
 }
 
+#ifndef _WIN32 /* win.h */
 /* A process that has opened a page splits into `n` copies of itself, which share its memory until they write to it. Gives the number of
    the copy, from 1 on, or 0 in the process that was there before. When something in it does not survive that, `anew` makes each copy
    start the program again, with the words `--seat <number>` in place of `--crew <n>`. */
@@ -290,7 +300,6 @@ int64_t kjs_spare(void) {
 int64_t kjs_weight(void) { int64_t k = number_in("/proc/sys/vm", "overcommit_memory", NULL) == 2 ? number_in("/proc/self", "status", "VmData") : 0; return k > 0 ? k >> 10 : 0; }
 /* A table that all processes of a render see at once: a word for each unit of work, nothing at first. It is a file that everybody maps.
    Where that does not work next to the film, it lies in the memory file system. Gives the number of the table, or -1. */
-static struct { _Atomic uint64_t *words; uint64_t n; char path[4200]; } tables[8]; static int n_tables;
 static int table_path(char *to, size_t size, const char *path, uint64_t len, int place) {
     if (!place) return snprintf(to, size, "%.*s", (int)len, path);
     uint64_t h = 14695981039346656037u; for (uint64_t i = 0; i < len; i++) h = (h ^ (uint8_t)path[i]) * 1099511628211u;
@@ -315,10 +324,16 @@ int32_t kjs_table(const char *path, uint64_t len, uint64_t n) {
 }
 /* Takes away what lies outside the folder of the render. */
 void kjs_table_gone(const char *path, uint64_t len) { char at[4200]; for (int place = 1; place < 3; place++) { table_path(at, sizeof at, path, len, place); unlink(at); } }
+#endif
 /* Writes `v` where nothing stood. Says whether this process was the one that did. */
 int32_t kjs_claim(int32_t t, uint64_t k, uint64_t v) { uint64_t none = 0; return atomic_compare_exchange_strong(&tables[t].words[k], &none, v); }
 void kjs_note(int32_t t, uint64_t k, uint64_t v) { atomic_store(&tables[t].words[k], v); }
 uint64_t kjs_noted(int32_t t, uint64_t k) { return atomic_load(&tables[t].words[k]); }
+#ifdef _WIN32
+#include "win_split.h"
+#else
+static void *room_for(size_t n) { return mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0); }
+#endif
 static void script_main(void) {
     if (!cx) {
         cx = JSGlobalContextCreate(NULL);
@@ -350,7 +365,7 @@ static int32_t go(void) { inside = 1; to_script(); inside = 0; return status; }
 void kjs_open(void) {
     /* A thread that gives memory back now and then. It would hold locks while the process splits. */
     static int once; if (!once) { once = 1; void (*off)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "_ZN3WTF20fastDisableScavengerEv"); if (off) off(); }
-    if (cx) { JSGlobalContextRelease(cx); cx = NULL; } if (!stack) stack = mmap(NULL, STACK_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0); }
+    if (cx) { JSGlobalContextRelease(cx); cx = NULL; } if (!stack) stack = room_for(STACK_BYTES); }
 
 int32_t kjs_eval(const char *s, size_t n, const char *name, size_t name_n) {
     static char *keep, keep_name[256];

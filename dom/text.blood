@@ -68,10 +68,11 @@ pub struct Fonts {
 /// Fontconfig's folders and those of macOS: the machine's, then the user's own. Emoji from the font pack come last, for machines that have none.
 pub fn Fonts.open(pack: str) -> Fonts needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, kilat.media.Pipe } {
     let dirs: Vec<str> = ["/usr/share/fonts", "/usr/local/share/fonts", "/System/Library/Fonts", "/Library/Fonts"]
-    let home = std.sys.Env.var("HOME") ?? ""
+    let home = kilat.media.home()
     let data = std.sys.Env.var("XDG_DATA_HOME") ?? ""
     if data != "" { dirs.push("$data/fonts") } else if home != "" { dirs.push("$home/.local/share/fonts") }
     if home != "" { dirs.push("$home/.fonts"); dirs.push("$home/Library/Fonts") }
+    if kilat.media.WINDOWS { dirs = ["${kilat.media.tidy(std.sys.Env.var("SystemRoot") ?? "C:/Windows")}/Fonts", "${kilat.media.tidy(std.sys.Env.var("LOCALAPPDATA") ?? home)}/Microsoft/Windows/Fonts", "$home/.fonts"] }
     dirs.push("$pack/noto-color-emoji")
     Fonts.of(dirs)
 }

@@ -23,10 +23,10 @@ fn cache_home() -> str needs { std.sys.Fs, std.sys.Env } {
 priv fn cache_named() -> str needs { std.sys.Env } {
     let own = std.sys.Env.var("BLOODMOTION_CACHE") ?? ""
     if own == "off" { return "" }
-    if own != "" { return own }
+    if own != "" { return kilat.media.tidy(own) }
     let x = std.sys.Env.var("XDG_CACHE_HOME") ?? ""
     if x != "" { return "$x/bloodmotion" }
-    let h = std.sys.Env.var("HOME") ?? ""
+    let h = kilat.media.home()
     if h == "" { "" } else { "$h/.cache/bloodmotion" }
 }
 /// Can pieces of this film be used in another one? Not when the settings steer the whole film, or say where whole pictures come.

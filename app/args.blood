@@ -180,14 +180,14 @@ pub fn order(args: Vec<str>) -> Order needs { std.sys.Fs, std.sys.Env, kilat.med
     // The page: a folder with an index.html, a page file, or a page inside the folder.
     if names.len() > 1 { fail Wrong { title: "Unknown argument", hint: "${args[0]} takes one folder or page, and got ${names.len()}: ${std.text.join(names, ", ")}." } }
     let place: str = if names.len() == 1 { names[0].clone() } else { "." }
-    let real = (try std.sys.Fs.resolve(place)).ok() ?? ""
+    let real = kilat.media.tidy((try std.sys.Fs.resolve(place)).ok() ?? "")
     if real == "" { fail Wrong { title: "Not a directory: $place", hint: "There is no such folder or page." } }
     if real.ends_with(".html") || real.ends_with(".htm") { o.file = real.clone(); o.dir = folder_of(real) } else { o.dir = real.clone(); o.file = "$real/index.html" }
     if entry == "." { entry = "" }
     if entry != "" {
         if args[0] == "snapshot" { fail Wrong { title: "Unsupported option", hint: "snapshot --composition takes a composition id in HyperFrames, which bloodmotion does not do. Use --range START,END with the seconds of that composition." } }
-        let e = if entry.starts_with("/") { entry.clone() } else { "${o.dir}/$entry" }
-        let found = (try std.sys.Fs.resolve(e)).ok() ?? ""
+        let e = if kilat.media.rooted(entry) { entry.clone() } else { "${o.dir}/$entry" }
+        let found = kilat.media.tidy((try std.sys.Fs.resolve(e)).ok() ?? "")
         if found == "" { fail Wrong { title: "Composition not found", hint: "$entry is not in ${o.dir}." } }
         o.file = found
     }

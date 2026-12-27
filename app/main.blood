@@ -5,6 +5,8 @@ const USAGE: str = "bloodmotion render [folder or page.html] [-c page] [-o film.
 pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host, std.tasks.PoolTasks, kilat.js.Vm, kilat.media.Pipe, kilat.gl.Gl } {
         let args = std.os.args()
+        // Paths come with `\\` there. The only words that hold one for another reason are variables, in JSON.
+        if kilat.media.WINDOWS { for i in 0..args.len() { if !args[i].contains("{") && !args[i].contains("[") { args[i] = kilat.media.tidy(args[i]) } } }
         if args.len() == 0 { std.sys.Stdio.eprintln(USAGE); std.sys.Process.exit(2u8) }
         if args[0] == "--help" || args[0] == "-h" || args[0] == "help" { say(USAGE); return }
         if args[0] == "doctor" { let ok = doctor(has_word(args, "json")); std.sys.Process.exit(if ok { 0u8 } else { 1u8 }) }

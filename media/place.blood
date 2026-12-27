@@ -1,0 +1,26 @@
+/// What a path looks like on this system, and where its user keeps things. Inside the engine every path has `/` between its folders, on Windows too.
+namespace kilat.media
+
+pub const WINDOWS: bool = match std.os.target() { .Windows => true, _ => false }
+
+/// A path from outside, as the engine writes it.
+pub fn tidy(p: str) -> str {
+    if !WINDOWS { return p.clone() }
+    let s = p.replace("\\", "/")
+    if s.starts_with("//?/") { s[4..].clone() } else { s }
+}
+/// Does this path begin at the top of a disk?
+pub fn rooted(p: str) -> bool { p.starts_with("/") || (WINDOWS && has_letter(p)) }
+priv fn has_letter(p: str) -> bool { p.len() > 2 && p.byte(1) == ':' && p.byte(2) == '/' && (p.byte(0) | 32) >= 'a' && (p.byte(0) | 32) <= 'z' }
+/// The path in a `file://` address. On Windows a slash stands before the letter of the disk.
+pub fn in_file_address(u: str) -> str { let p = u[7..].clone(); if WINDOWS && p.starts_with("/") && has_letter(p[1..]) { p[1..].clone() } else { p } }
+/// The folder of the user, or nothing.
+pub fn home() -> str needs { std.sys.Env } { tidy(std.sys.Env.var(if WINDOWS { "USERPROFILE" } else { "HOME" }) ?? "") }
+/// A folder for files that nobody keeps.
+pub fn scratch() -> str needs { std.sys.Env } { if WINDOWS { tidy(std.sys.Env.var("TEMP") ?? ".") } else { "/tmp" } }
+
+test "paths of this system" {
+    assert rooted("/a/b") && !rooted("a/b") && !rooted("") && rooted("C:/a") == WINDOWS && !rooted("C:a")
+    assert in_file_address("file:///a/b") == "/a/b"
+    if WINDOWS { assert tidy("C:\\a\\b") == "C:/a/b" && in_file_address("file:///C:/a") == "C:/a" }
+}

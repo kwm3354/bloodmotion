@@ -20,7 +20,7 @@ fn heard(mut p: kilat.dom.Page) -> str needs { std.sys.Fs, std.sys.Env, std.sys.
 }
 /// Where the film goes when the order does not say: `renders/<project>_<time>` in the folder of the project.
 fn Order.place(o: Order) -> str needs { std.sys.Fs, kilat.media.Pipe } {
-    if o.out != "" { let t = if o.out.len() > 1 && o.out.ends_with("/") { o.out[0..o.out.len() - 1].clone() } else { o.out.clone() }; return if t.starts_with("/") { t } else { "${(try std.sys.Fs.resolve(".")).ok() ?? "."}/$t" } }
+    if o.out != "" { let t = if o.out.len() > 1 && o.out.ends_with("/") { o.out[0..o.out.len() - 1].clone() } else { o.out.clone() }; return if kilat.media.rooted(t) { t } else { "${kilat.media.tidy((try std.sys.Fs.resolve(".")).ok() ?? ".")}/$t" } }
     let ext = if o.format == "png-sequence" { "" } else { ".${o.format}" }
     "${o.dir}/renders/${file_name(o.dir)}_${stamp_now()}$ext"
 }

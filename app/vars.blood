@@ -32,7 +32,7 @@ fn render_batch(o: Order, args: Vec<str>) -> bool needs { std.sys.Fs, std.sys.En
     let p = read_page(o.file, web_home(shelf_home(o), o.work), o.since)?
     if p.run(VARS, "variables") is .Some(e) { fail Wrong { title: "Render failed", hint: e.clone() } }
     let .Some(b) = (try std.sys.Fs.read(o.batch)).ok() else { fail Wrong { title: "Could not read --batch", hint: "${o.batch} cannot be read." } }
-    let cwd = (try std.sys.Fs.resolve(".")).ok() ?? "/"
+    let cwd = kilat.media.tidy((try std.sys.Fs.resolve(".")).ok() ?? "/")
     let out: str = if o.out != "" { o.out.clone() } else { let e = if o.format == "png-sequence" { "" } else { ".${o.format}" }; "${o.dir}/renders/${file_name(o.dir)}_${stamp_now()}_{index}$e" }
     let said = ask(mut p, "plan({text:${json_text(std.text.from_utf8(b) ?? "")},batch:${json_text(o.batch)},cwd:${json_text(cwd)},output:${json_text(out)},strict:${o.strict_vars},decls:${declared(p)}})")?
     let lines: Vec<str> = []

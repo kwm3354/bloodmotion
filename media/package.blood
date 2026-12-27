@@ -1,5 +1,5 @@
 /// Reads and writes video through ffmpeg, one raw picture at a time.
 Package {
     name: "kilat.media"
-    ffi: Ffi { symbols: ["popen", "pclose", "fileno", "read", "write", "fcntl", "usleep", "clock"] }
+    ffi: Ffi { symbols: ["popen", "pclose", "fileno", "read", "write", "fcntl", "usleep", "clock"], windows: Link { c_sources: ["pipe.c"] } }
 }

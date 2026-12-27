@@ -7,6 +7,10 @@ Package {
             lib_dirs: ["vendor/lib", "vendor/jsc"]
             libs: ["kjs", "javascriptcoregtk-4.1", "dl", "m"]
         }
+        windows: Link {
+            lib_dirs: ["vendor/windows"]
+            libs: ["kjs"]
+        }
         macos: Link {
             lib_dirs: ["vendor/lib"]
             libs: ["kjs", "kstack"]

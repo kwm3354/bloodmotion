@@ -73,7 +73,7 @@ pub fn Files.path(f: Files, url: str) -> str needs { std.sys.Fs, kilat.media.Pip
     if url.starts_with(PACK) { return "${f.pack}/${url[PACK.len()..]}" }
     if is_web(url) { return f.fetched(url) ?? "${f.base}/${url[(std.text.find(url, "//") ?? 0) + 2..]}" }
     let u = url.clone()
-    if u.starts_with("file://") { u = u[7..].clone() }
+    if u.starts_with("file://") { u = kilat.media.in_file_address(u) }
     let cut = std.text.find(u, "?") ?? u.len()
     let hash = std.text.find(u, "#") ?? u.len()
     let name = unescape_url(u[0..std.num.min(cut, hash)].clone())
@@ -81,7 +81,7 @@ pub fn Files.path(f: Files, url: str) -> str needs { std.sys.Fs, kilat.media.Pip
     if name.starts_with("/@page/") { return "${f.base}/${name[7..]}" }
     // The page is the top of its site: `../` cannot lead out of it, as on a server.
     while name.starts_with("../") && !((try std.sys.Fs.exists("${f.base}/$name")).ok() ?? false) { name = name[3..].clone() }
-    if name.starts_with("/") { name } else { "${f.base}/$name" }
+    if kilat.media.rooted(name) { name } else { "${f.base}/$name" }
 }
 
 /// The project's own copy of a script from a CDN: `assets/<name>` next to the page or in a folder above it, for a composition opened on its own.

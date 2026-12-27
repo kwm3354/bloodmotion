@@ -3,9 +3,14 @@ Package {
     name: "kilat.gl"
     ffi: Ffi {
         symbols: ["kgl_*"]
-        common: Link {
+        linux: Link {
             lib_dirs: ["lib"]
             libs: ["kgl", "dl"]
         }
+        macos: Link {
+            lib_dirs: ["lib"]
+            libs: ["kgl", "dl"]
+        }
+        windows: Link { c_sources: ["none.c"] }
     }
 }

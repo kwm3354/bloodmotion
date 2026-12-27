@@ -50,12 +50,12 @@ fn open_page(file: str, prelude: str, full: bool, before: str, scale: f64, clear
     p
 }
 /// Where files from the web are kept: with the pieces of films, or with a film while it is made, or in a folder of this process.
-fn web_home(cache: str, work: str) -> str needs { std.sys.Fs, std.sys.Clock } {
-    if cache != "" { "$cache/web" } else if work != "" { "$work/web" } else { "$LOOSE${(try std.sys.Fs.read_link("/proc/self")).ok() ?? ""}-${std.sys.Clock.wall().ns}" }
+fn web_home(cache: str, work: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    if cache != "" { "$cache/web" } else if work != "" { "$work/web" } else { "${kilat.media.scratch()}/$LOOSE${(try std.sys.Fs.read_link("/proc/self")).ok() ?? ""}-${std.sys.Clock.wall().ns}" }
 }
-priv const LOOSE: str = "/tmp/bloodmotion-web-"
+priv const LOOSE: str = "bloodmotion-web-"
 /// Takes away what only this process wanted from the web.
-fn drop_web(p: kilat.dom.Page) needs { std.sys.Fs } { if p.files.web.starts_with(LOOSE) { let _ = (try std.sys.Fs.remove_tree(p.files.web)).ok() } }
+fn drop_web(p: kilat.dom.Page) needs { std.sys.Fs } { if p.files.web.contains("/$LOOSE") { let _ = (try std.sys.Fs.remove_tree(p.files.web)).ok() } }
 /// `since` is when the run began that this page belongs to, or 0 when it begins here.
 fn read_page(file: str, web: str, since: i64) -> kilat.dom.Page needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, kilat.js.Vm, kilat.media.Pipe, kilat.gl.Gl } fails { std.sys.IoError } {
     let raw = std.sys.Fs.read(file)?

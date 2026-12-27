@@ -1,0 +1,43 @@
+name: try-windows
+on: { push: { branches: ['try/windows'] } }
+permissions: { contents: read }
+concurrency: { group: try-windows, cancel-in-progress: true }
+defaults: { run: { shell: bash } }
+jobs:
+  scripts:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+      - run: |
+          u=https://github.com/oven-sh/WebKit/releases/download/autobuild-defbcd8b8ddbc3706eee8e9dc21931e977ce09b9/bun-webkit-windows-amd64.tar.gz
+          time curl -fsSL --retry 5 -o wk.tar.gz $u; sha256sum wk.tar.gz; mkdir wk; time tar -xzf wk.tar.gz -C wk --strip-components=1 bun-webkit/lib bun-webkit/include/cmakeconfig.h; grep -E 'ENABLE_JIT|FTL|WEBASSEMBLY |BUN' wk/include/cmakeconfig.h || true
+          clang --version | head -1
+          export MSYS2_ARG_CONV_EXCL='*'
+          (cd js/vendor/windows; llvm-lib /def:kjs.def /out:kjs.lib /machine:x64)
+          clang -std=gnu11 -O2 -mavx2 -DJS_NO_EXPORT -D_CRT_SECURE_NO_WARNINGS -fms-runtime-lib=static -Ijs/vendor/jsc/include -c js/jsc.c -o jsc.obj
+          time clang -shared -fuse-ld=lld -fms-runtime-lib=static jsc.obj -o kjs.dll -Lwk/lib -lJavaScriptCore -lWTF -lbmalloc -lsicuin -lsicuuc -lsicudt -lwinmm -lws2_32 -lntdll -ldbghelp -ladvapi32 -lshell32 -luser32 -lole32 -Wl,/DEF:js/vendor/windows/kjs.def,/OPT:REF,/OPT:ICF,/IMPLIB:made.lib 2>&1 | tail -60
+          ls -la kjs.dll; llvm-readobj --coff-imports kjs.dll | grep Name:
+          clang -O2 -D_CRT_SECURE_NO_WARNINGS .github/trial.c js/vendor/windows/kjs.lib -o trial.exe; ./trial.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: '!cancelled()'
+        with: { name: kjs, path: kjs.dll }
+  engine:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+      - run: |
+          curl -fsSL --retry 5 -o b.zip https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-windows-x86_64.zip
+          echo "5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914  b.zip" | sha256sum -c -; mkdir "$RUNNER_TEMP/blood"; unzip -q b.zip -d "$RUNNER_TEMP/blood"; find "$RUNNER_TEMP/blood" -maxdepth 3 | head -20
+          export MSYS2_ARG_CONV_EXCL='*'; (cd js/vendor/windows; llvm-lib /def:kjs.def /out:kjs.lib /machine:x64)
+          sh dom/build.sh; b=$(find "$RUNNER_TEMP/blood" -name blood.exe | head -1); "$b" --version; export BLOOD_DB="$RUNNER_TEMP/db"; "$b" pkg fetch || true
+          mkdir -p out; time "$b" build kilat.app.main -o out/bloodmotion.exe --opt 3 2>&1 | cut -c1-600 | tail -60; ls -la out; llvm-readobj --coff-imports out/bloodmotion.exe | grep Name:
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: exe, path: out/bloodmotion.exe }

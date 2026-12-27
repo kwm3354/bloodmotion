@@ -5,8 +5,8 @@ pub fn snapshot(o: Order) needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sy
     for i in o.idle { std.sys.Stdio.eprintln("$i has no meaning here and is ignored") }
     if o.review && o.at != "" { fail Wrong { title: "Invalid option", hint: "--review picks its own moments. Use it without --at." } }
     let s = Stage.open(o)?
-    let cwd = (try std.sys.Fs.resolve(".")).ok() ?? "/"
-    let dir = if o.out == "" { "${o.dir}/.hyperframes/artifacts/snapshots/${stamp_now()}-${now_ms()}" } else if o.out.starts_with("/") { o.out.clone() } else { "$cwd/${o.out}" }
+    let cwd = kilat.media.tidy((try std.sys.Fs.resolve(".")).ok() ?? "/")
+    let dir = if o.out == "" { "${o.dir}/.hyperframes/artifacts/snapshots/${stamp_now()}-${now_ms()}" } else if kilat.media.rooted(o.out) { o.out.clone() } else { "$cwd/${o.out}" }
     let q = kilat.media.quoted(dir)
     std.sys.Fs.make_dir_all(dir)?
     // A folder that was named holds the pictures of one run: earlier ones go away, by the names this command gives.
